@@ -1,0 +1,58 @@
+name: DREAM ROOM native builds
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows-vst3:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure x64
+        run: cmake -S . -B build -A x64
+      - name: Build release
+        run: cmake --build build --config Release --parallel 2
+      - name: Run DSP tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check VST3 bundle
+        shell: pwsh
+        run: |
+          $bundle = Get-ChildItem build/DreamRoom_artefacts/Release/VST3 -Filter '*.vst3' | Select-Object -First 1
+          if (!$bundle) { throw 'VST3 bundle missing' }
+          $binary = Get-ChildItem $bundle.FullName -Recurse -Filter '*.vst3' | Where-Object { !$_.PSIsContainer } | Select-Object -First 1
+          if (!$binary) { throw 'VST3 module missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DREAM-ROOM-Windows-x64-VST3
+          path: build/DreamRoom_artefacts/Release/VST3/
+          if-no-files-found: error
+  macos-au:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Universal AU
+        run: cmake -S . -B build -G Xcode '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Build release
+        run: cmake --build build --config Release --parallel 2
+      - name: Run DSP tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Inspect and validate AU
+        shell: bash
+        run: |
+          set -euo pipefail
+          component=$(find build/DreamRoom_artefacts/Release/AU -maxdepth 1 -name '*.component' -print -quit)
+          test -n "$component"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$component/Contents/Info.plist")
+          lipo -verify_arch arm64 x86_64 "$component/Contents/MacOS/$executable"
+          codesign --force --deep --sign - "$component"
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          cp -R "$component" "$HOME/Library/Audio/Plug-Ins/Components/"
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx DrRm DaPr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DREAM-ROOM-macOS-Universal-AU
+          path: build/DreamRoom_artefacts/Release/AU/
+          if-no-files-found: error
