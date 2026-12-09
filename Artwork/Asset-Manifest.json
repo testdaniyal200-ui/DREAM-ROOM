@@ -1,0 +1,335 @@
+[
+  {
+    "path": "Assets/background_original.jpg",
+    "dimensions": [
+      1448,
+      1086
+    ],
+    "mode": "RGB",
+    "sha256": "0c9344a67a48b53d708f4688582786bf756b3fa10ad80526d2c42304fd384d4d"
+  },
+  {
+    "path": "Assets/brand.png",
+    "dimensions": [
+      366,
+      54
+    ],
+    "mode": "RGBA",
+    "sha256": "09e045e19ea9df8067ca5acbd1fb115209a28d02b54c2babcaad5babde4135b3"
+  },
+  {
+    "path": "Assets/copy_icon.png",
+    "dimensions": [
+      57,
+      57
+    ],
+    "mode": "RGBA",
+    "sha256": "c29c3a2bd2a886de4e4876dcea0a85dfbc87221a630bb854129d35d62b28a02c"
+  },
+  {
+    "path": "Assets/header.png",
+    "dimensions": [
+      2082,
+      126
+    ],
+    "mode": "RGBA",
+    "sha256": "abdb4a211640a739f2b4449d3cee8e4f8c70a45d4f94f501c45729074f6322df"
+  },
+  {
+    "path": "Assets/knob_main.png",
+    "dimensions": [
+      480,
+      480
+    ],
+    "mode": "RGBA",
+    "sha256": "675aa0f43ef7fdb68309ac620827113cdff7d60b3700afb62ab7d95eae3484ef"
+  },
+  {
+    "path": "Assets/knob_small.png",
+    "dimensions": [
+      159,
+      159
+    ],
+    "mode": "RGBA",
+    "sha256": "ca5036507d97bd21934f14e22f6651641fe142ff7b0d56c0f4595cc97462bcc5"
+  },
+  {
+    "path": "Assets/knob_trim.png",
+    "dimensions": [
+      108,
+      108
+    ],
+    "mode": "RGBA",
+    "sha256": "3d3034e05f19a381e2b55afe0629ffd4854e4f140bca5131057288ae3ac76ae0"
+  },
+  {
+    "path": "Assets/label_chorus.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "6dadc47d8120e05541e4edce5c11752fc7645646a6ccb16dff75de6cb9d5f4b1"
+  },
+  {
+    "path": "Assets/label_damp.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "566f1189d04b23f2ca4dd19efca89bd075a969310a404d111bb8c48fccb6c7cc"
+  },
+  {
+    "path": "Assets/label_decay.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "1baa31d4d597dc94c1ed531d041ec98c80d721548b3b608c981b00b6d2d63187"
+  },
+  {
+    "path": "Assets/label_dream.png",
+    "dimensions": [
+      660,
+      60
+    ],
+    "mode": "RGBA",
+    "sha256": "50da217cd8582d847fe0930fcf5963469d1789b68b7ed6b050a391e2c81a12d7"
+  },
+  {
+    "path": "Assets/label_drift.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "6c4e05ba25c34eb88d682b2de65941c4d680eee9a49e494c856c1f8a9e9a7dee"
+  },
+  {
+    "path": "Assets/label_high.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "7a369d8a2b0c6d60f9551cde74ed1fe71041c18a231dee2f547f9195e2ce69e3"
+  },
+  {
+    "path": "Assets/label_low.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "b63d882d2ba8fbbe103679da78eaac96f1a7488d07257b918b4e93ef4f15c4cb"
+  },
+  {
+    "path": "Assets/label_mix.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "7ffc6cbcb20c52c2b41033fade5d559f242daafde09004468ec6dcf2de652f84"
+  },
+  {
+    "path": "Assets/label_output.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "480578e47160ffc53bf8658804dc3bb980880f15c843a548c8e4eb0ac9e866e9"
+  },
+  {
+    "path": "Assets/label_pre.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "cc51c37f1ff71aa1ede6ac8354877de6a7bee6dceef7c37f1ad5942a809bbcc6"
+  },
+  {
+    "path": "Assets/label_size.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "deb7f3611c138e8df0ea783441e4f66e36a9367152ce751c6a977cc65cacb84e"
+  },
+  {
+    "path": "Assets/label_tone.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "1467b1e926ba4d709798e31cd3d2552caa882ef6f0babdcd4590cdd43f7f658b"
+  },
+  {
+    "path": "Assets/label_width.png",
+    "dimensions": [
+      279,
+      38
+    ],
+    "mode": "RGBA",
+    "sha256": "d12ab11c822e527c1bbb0911243cf62ff818d9948e900dd85d226d5b53f26dfc"
+  },
+  {
+    "path": "Assets/mod_glass.png",
+    "dimensions": [
+      634,
+      590
+    ],
+    "mode": "RGBA",
+    "sha256": "5a83a7c57a82d234c810b2f47b2c28fff39ae853f75b61c672fdde3b1d80cd8e"
+  },
+  {
+    "path": "Assets/mod_title.png",
+    "dimensions": [
+      360,
+      45
+    ],
+    "mode": "RGBA",
+    "sha256": "aadd90687087279899b0bf621613eb65bd6f39d0f94034f6815f0c97dc9185a9"
+  },
+  {
+    "path": "Assets/modulation_glass.png",
+    "dimensions": [
+      1011,
+      144
+    ],
+    "mode": "RGBA",
+    "sha256": "ee5a0d24c1a1ca8217be061e1ea8e6ce08e85751b65d0fcdc1f721c4f49a7691"
+  },
+  {
+    "path": "Assets/moon_logo.png",
+    "dimensions": [
+      72,
+      80
+    ],
+    "mode": "RGBA",
+    "sha256": "7b05e1088199e66e2229505e62bc9bae3bc56ddf7301aa36835fc98f01c8eb42"
+  },
+  {
+    "path": "Assets/moon_title.png",
+    "dimensions": [
+      96,
+      78
+    ],
+    "mode": "RGBA",
+    "sha256": "118d53882fd7ca388b0a1711ca428de2e31c164febcf680922da0db3810917ad"
+  },
+  {
+    "path": "Assets/power_icon.png",
+    "dimensions": [
+      57,
+      57
+    ],
+    "mode": "RGBA",
+    "sha256": "495d2be86c318dc1d14cbcdf97a51c478eeb8f9fc8727c1a4522e510bc97448b"
+  },
+  {
+    "path": "Assets/preset_frame.png",
+    "dimensions": [
+      728,
+      80
+    ],
+    "mode": "RGBA",
+    "sha256": "6dc6aa6d89c1e652cb18d5cdce05690f50c2b98f48ee72d88c2cda01a3347acf"
+  },
+  {
+    "path": "Assets/redo_icon.png",
+    "dimensions": [
+      57,
+      57
+    ],
+    "mode": "RGBA",
+    "sha256": "5a7c7a43a420e97874fef6b4ccbf060101250be318a3c8fdb12a20fcb2662d75"
+  },
+  {
+    "path": "Assets/reverb_glass.png",
+    "dimensions": [
+      630,
+      590
+    ],
+    "mode": "RGBA",
+    "sha256": "e07f481bc73cea8e080c743824e4fb3286c1a73e8e1c61cdb8dd6825cacc3f81"
+  },
+  {
+    "path": "Assets/reverb_title.png",
+    "dimensions": [
+      315,
+      45
+    ],
+    "mode": "RGBA",
+    "sha256": "bd5400803aa674fa52a808d57755362b3cf6291f20f1a87a5b4bb2f5b1d04f96"
+  },
+  {
+    "path": "Assets/room.png",
+    "dimensions": [
+      2112,
+      1584
+    ],
+    "mode": "RGB",
+    "sha256": "3c3da015637a9841f836e57d50c1fe8cafe17e67d5bc1e15b8ff03d54f6677a0"
+  },
+  {
+    "path": "Assets/save_icon.png",
+    "dimensions": [
+      57,
+      57
+    ],
+    "mode": "RGBA",
+    "sha256": "a0841087b807415af1fab275d3d16c41ca1f7bb170c46a272fa4fd02c39c746f"
+  },
+  {
+    "path": "Assets/star.png",
+    "dimensions": [
+      342,
+      40
+    ],
+    "mode": "RGBA",
+    "sha256": "064214f66eb5391d9d5f36746fcee6d4b02274590bc5008c4b0705549ec26110"
+  },
+  {
+    "path": "Assets/subtitle.png",
+    "dimensions": [
+      1062,
+      60
+    ],
+    "mode": "RGBA",
+    "sha256": "63b0436d4a9b38363e3adf4756cab7d076d136e4a4799ba07475d8ebc1bd25f9"
+  },
+  {
+    "path": "Assets/title.png",
+    "dimensions": [
+      942,
+      105
+    ],
+    "mode": "RGBA",
+    "sha256": "9063d625071850048e62569fc8ed5d826b8e8f1f5371f48bfa7cadad514454c5"
+  },
+  {
+    "path": "Assets/tone_glass.png",
+    "dimensions": [
+      1707,
+      198
+    ],
+    "mode": "RGBA",
+    "sha256": "edb856cfe02ee79de210f0f86c7a241bbdaca3673a5d7ddb42a0f8d1bd44c6ef"
+  },
+  {
+    "path": "Assets/undo_icon.png",
+    "dimensions": [
+      57,
+      57
+    ],
+    "mode": "RGBA",
+    "sha256": "58f52e98b44ad3919695aef2e4557e8fd62845e3d5a09691ffed3bcdd5382621"
+  }
+]

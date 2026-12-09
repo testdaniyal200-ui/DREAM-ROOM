@@ -1,0 +1,22 @@
+PASS 50 factory presets
+PASS all preset parameter ranges
+PASS dry unity
+PASS bounded impulse
+PASS reverb tail decays
+PASS bypass unity
+PASS extreme settings stable
+PASS dry unity
+PASS bounded impulse
+PASS reverb tail decays
+PASS bypass unity
+PASS extreme settings stable
+PASS dry unity
+PASS bounded impulse
+PASS reverb tail decays
+PASS bypass unity
+PASS extreme settings stable
+PASS dry unity
+PASS bounded impulse
+PASS reverb tail decays
+PASS bypass unity
+PASS extreme settings stable
