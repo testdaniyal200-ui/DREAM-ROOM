@@ -4,7 +4,7 @@
 
 - **DSP tests (JUCE-free, Ubuntu):** 50 factory presets and range checks; dry unity at 0% mix; bypass unity; impulse response bounded and finite at 44.1/48/96/192 kHz; reverb tail decay; 100% wet level within −12…+3 dB of dry input for all 50 presets; default preset mix level close to unity; extreme-setting stability at 8/44.1/192/384 kHz; NaN/Inf input and parameter sanitising; DC blocking; modulation bounds; fractional-delay wrap/NaN regression.
 - **Sanitizers (Ubuntu):** the DSP tests are also compiled with `-fsanitize=address,undefined` and run with leak detection; this is what found the delay read overflow.
-- **Windows x64 VST3:** MSVC Release build, PE machine check (`0x8664`), `pluginval --strictness-level 10 --skip-gui-tests`.
+- **Windows x64 VST3:** MSVC Release build, PE machine check (`0x8664`), `pluginval --strictness-level 10 --skip-gui-tests`, and a CTest editor smoke test that creates the real editor, resizes it to its minimum/default/maximum size and renders it offscreen. The smoke test was added after the editor owned its sliders incorrectly, which crashed FL Studio while it restored state.
 - **macOS Universal AU:** Xcode Release build, `lipo -verify_arch arm64 x86_64`, ad-hoc `codesign --force --deep --sign -`, `codesign --verify --deep --strict`, copy to `~/Library/Audio/Plug-Ins/Components`, `killall -9 AudioComponentRegistrar`, `auval -v aufx DrRm DaPr` (with registrar retries).
 - **Release job** (manual dispatch only) packages both artifacts and publishes them to the `v1.0.0` GitHub release.
 

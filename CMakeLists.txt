@@ -102,3 +102,40 @@ if(MSVC)
   # /utf-8 is required for the unicode button glyphs, /bigobj for the embedded artwork.
   target_compile_options(DreamRoom PRIVATE /utf-8 /bigobj)
 endif()
+
+# ---------------------------------------------------------------------------
+# Editor smoke test (Windows CI). pluginval runs with --skip-gui-tests, so this
+# target creates the real editor, resizes it and renders it offscreen. It would
+# have caught the null/dangling slider ownership bug that made FL Studio report
+# "crashed while loading its settings".
+# ---------------------------------------------------------------------------
+if(WIN32)
+  juce_add_console_app(DreamRoomEditorSmoke PRODUCT_NAME "DREAM ROOM Editor Smoke")
+
+  target_sources(DreamRoomEditorSmoke PRIVATE
+    Tests/EditorSmoke.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp)
+
+  target_include_directories(DreamRoomEditorSmoke PRIVATE DSP GUI Presets)
+
+  target_compile_definitions(DreamRoomEditorSmoke PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+
+  target_link_libraries(DreamRoomEditorSmoke
+    PRIVATE
+      DreamRoomArtwork
+      juce::juce_audio_utils
+      juce::juce_dsp
+    PUBLIC
+      juce::juce_recommended_config_flags)
+
+  target_compile_options(DreamRoomEditorSmoke PRIVATE /utf-8 /bigobj)
+
+  # Generate the header after linking so it contains juce_audio_utils and juce_dsp.
+  juce_generate_juce_header(DreamRoomEditorSmoke)
+
+  add_test(NAME DreamRoomEditorSmoke COMMAND DreamRoomEditorSmoke)
+endif()

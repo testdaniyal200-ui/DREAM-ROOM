@@ -240,7 +240,13 @@ void DreamEditor::add (int param, float x, float y, float d)
 
     control.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         p.state, dream::specs[param].id, s);
-    control.shownValue = (float) s.getValue();
+
+    // The editor owns the slider; without this the local unique_ptr deleted it
+    // at the end of this function, leaving dangling children and a null pointer
+    // in resized(). FL Studio creates the editor while restoring state, which
+    // made that show up as "crashed while loading its settings".
+    control.slider = std::move (slider);
+    control.shownValue = (float) control.slider->getValue();
 
     controls.push_back (std::move (control));
 }
