@@ -70,7 +70,16 @@ jobs:
         run: cmake -S . -B build -A x64 -DDREAMROOM_JUCE_DIR="${{ github.workspace }}/JUCE"
 
       - name: Build release
-        run: cmake --build build --config Release --parallel 2
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 2 2>&1 | Tee-Object -FilePath build.log
+          $status = $LASTEXITCODE
+          if ($status -ne 0) {
+            $tail = (Get-Content build.log -Tail 80 | Out-String)
+            $escaped = $tail -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+            Write-Host "::error title=Windows build failed::$escaped"
+            exit $status
+          }
 
       - name: Run DSP tests
         shell: pwsh
@@ -152,7 +161,16 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 
       - name: Build release
-        run: cmake --build build --config Release --parallel 2
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel 2 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            escaped=$(tail -c 3500 build.log | perl -pe 's/%/%25/g; s/\r//g' | perl -0777 -pe 's/\n/%0A/g')
+            echo "::error title=macOS build failed::$escaped"
+            exit "$status"
+          fi
 
       - name: Run DSP tests
         shell: bash
