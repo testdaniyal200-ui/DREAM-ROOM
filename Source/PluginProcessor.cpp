@@ -1,14 +1,217 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-juce::AudioProcessorValueTreeState::ParameterLayout DreamProcessor::makeLayout(){juce::AudioProcessorValueTreeState::ParameterLayout l;for(auto& s:dream::specs){if(juce::String(s.id)=="bypass")l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{s.id,1},s.name,false));else{juce::NormalisableRange<float> r(s.lo,s.hi,s.step);l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{s.id,1},s.name,r,s.def,juce::AudioParameterFloatAttributes().withLabel(s.unit)));}}return l;}
-DreamProcessor::DreamProcessor():AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true).withOutput("Output",juce::AudioChannelSet::stereo(),true)),state(*this,&undo,"DREAM_ROOM_STATE",makeLayout()){for(size_t i=0;i<params.size();++i)params[i]=state.getRawParameterValue(dream::specs[i].id);for(auto& a:scope)a.store(0);}
-void DreamProcessor::prepareToPlay(double sr,int){activeRate.store(sr);engine.prepare(sr);dream::Values v;for(size_t i=0;i<v.size();i++)v[i]=params[i]->load();engine.set(v);engine.reset();scopePos.store(0);for(auto& a:scope)a.store(0);}
-bool DreamProcessor::isBusesLayoutSupported(const BusesLayout& l) const {auto a=l.getMainInputChannelSet();auto b=l.getMainOutputChannelSet();return a==b&&(a==juce::AudioChannelSet::mono()||a==juce::AudioChannelSet::stereo());}
-void DreamProcessor::processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer& m){juce::ScopedNoDenormals no; m.clear(); if(b.getNumChannels()==0)return;dream::Values v;for(size_t i=0;i<v.size();i++)v[i]=params[i]->load(std::memory_order_relaxed);engine.set(v);auto* l=b.getWritePointer(0);auto* r=b.getNumChannels()>1?b.getWritePointer(1):nullptr;unsigned pos=scopePos.load(std::memory_order_relaxed);for(int i=0;i<b.getNumSamples();++i){float a=l[i],c=r?r[i]:a;engine.process(a,c);l[i]=r?a:(a+c)*.5f;if(r)r[i]=c;scope[pos++&511u].store((a+c)*.5f,std::memory_order_relaxed);}scopePos.store(pos,std::memory_order_release);motion.store(engine.modulation(),std::memory_order_relaxed);}
-void DreamProcessor::setCurrentProgram(int i){if(i<0||i>=getNumPrograms())return; program.store(i);for(size_t k=0;k<dream::Count;k++){auto* p=state.getParameter(dream::specs[k].id);p->setValueNotifyingHost(p->convertTo0to1(factoryPresets[i].values[k]));}}
-const juce::String DreamProcessor::getProgramName(int i){return i>=0&&i<50?factoryPresets[i].name:"";}
-bool DreamProcessor::modified() const {int n=program.load();for(size_t i=0;i<dream::Count-1;i++)if(std::abs(params[i]->load()-factoryPresets[n].values[i])>dream::specs[i].step*.6f)return true;return false;}
-void DreamProcessor::getStateInformation(juce::MemoryBlock& b){auto v=state.copyState();v.setProperty("program",program.load(),nullptr);if(auto x=v.createXml())copyXmlToBinary(*x,b);}
-void DreamProcessor::setStateInformation(const void* data,int n){if(auto xml=getXmlFromBinary(data,n)){if(xml->hasTagName(state.state.getType())){auto v=juce::ValueTree::fromXml(*xml);program.store(juce::jlimit(0,49,int(v.getProperty("program",0))));state.replaceState(v);}}}
-juce::AudioProcessorEditor* DreamProcessor::createEditor(){return new DreamEditor(*this);}
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new DreamProcessor();}
+
+namespace
+{
+    constexpr int maxStateBytes = 4 * 1024 * 1024;
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout DreamProcessor::makeLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    for (const auto& spec : dream::specs)
+    {
+        const juce::String id (spec.id);
+
+        if (id == "bypass")
+        {
+            layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 },
+                                                                   spec.name, false));
+        }
+        else
+        {
+            // Frequencies feel much better on a logarithmic control, everything
+            // else is linear with the step size declared by the DSP parameter table.
+            juce::NormalisableRange<float> range (spec.lo, spec.hi, spec.step);
+
+            if (id == "low" || id == "high")
+                range.setSkewForCentre (std::sqrt (spec.lo * spec.hi));
+
+            layout.add (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { id, 1 }, spec.name, range, spec.def,
+                juce::AudioParameterFloatAttributes().withLabel (spec.unit)));
+        }
+    }
+
+    return layout;
+}
+
+DreamProcessor::DreamProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      state (*this, &undo, "DREAM_ROOM_STATE", makeLayout())
+{
+    for (size_t i = 0; i < params.size(); ++i)
+        params[i] = state.getRawParameterValue (dream::specs[i].id);
+
+    for (auto& value : scope)
+        value.store (0.0f);
+}
+
+void DreamProcessor::prepareToPlay (double sampleRate, int)
+{
+    activeRate.store (sampleRate);
+    engine.prepare (sampleRate);
+
+    dream::Values values;
+
+    for (size_t i = 0; i < values.size(); ++i)
+        values[i] = params[i] != nullptr ? params[i]->load() : dream::specs[i].def;
+
+    engine.set (values);
+    engine.reset();
+
+    scopePos.store (0);
+    for (auto& value : scope)
+        value.store (0.0f);
+}
+
+bool DreamProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
+{
+    const auto input  = layout.getMainInputChannelSet();
+    const auto output = layout.getMainOutputChannelSet();
+
+    if (input != output)
+        return false;
+
+    return input == juce::AudioChannelSet::mono()
+        || input == juce::AudioChannelSet::stereo();
+}
+
+void DreamProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    juce::ignoreUnused (midi);
+
+    const int numSamples = buffer.getNumSamples();
+
+    if (buffer.getNumChannels() == 0 || numSamples == 0)
+        return;
+
+    dream::Values values;
+
+    for (size_t i = 0; i < values.size(); ++i)
+        values[i] = params[i] != nullptr ? params[i]->load (std::memory_order_relaxed)
+                                         : dream::specs[i].def;
+
+    engine.set (values);
+
+    auto* left  = buffer.getWritePointer (0);
+    auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+
+    unsigned pos = scopePos.load (std::memory_order_relaxed);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float a = left[i];
+        float b = right != nullptr ? right[i] : a;
+
+        engine.process (a, b);
+
+        if (right != nullptr)
+        {
+            left[i]  = a;
+            right[i] = b;
+        }
+        else
+        {
+            left[i] = (a + b) * 0.5f;
+        }
+
+        scope[pos++ & 511u].store ((a + b) * 0.5f, std::memory_order_relaxed);
+    }
+
+    scopePos.store (pos, std::memory_order_release);
+    motion.store (engine.modulation(), std::memory_order_relaxed);
+}
+
+void DreamProcessor::setCurrentProgram (int index)
+{
+    if (index < 0 || index >= numPrograms)
+        return;
+
+    program.store (index);
+
+    for (size_t i = 0; i < dream::Count; ++i)
+    {
+        if (auto* parameter = state.getParameter (dream::specs[i].id))
+            parameter->setValueNotifyingHost (parameter->convertTo0to1 (factoryPresets[index].values[i]));
+    }
+
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        updateHostDisplay();
+}
+
+const juce::String DreamProcessor::getProgramName (int index)
+{
+    return juce::isPositiveAndBelow (index, numPrograms) ? juce::String (factoryPresets[index].name)
+                                                         : juce::String();
+}
+
+bool DreamProcessor::modified() const
+{
+    const int index = juce::jlimit (0, numPrograms - 1, program.load());
+
+    for (size_t i = 0; i < dream::Count; ++i)
+    {
+        if (juce::String (dream::specs[i].id) == "bypass")
+            continue;
+
+        const float current  = params[i] != nullptr ? params[i]->load() : dream::specs[i].def;
+        const float expected = factoryPresets[index].values[i];
+        const float tolerance = std::max (dream::specs[i].step * 0.6f, 1.0e-4f);
+
+        if (std::abs (current - expected) > tolerance)
+            return true;
+    }
+
+    return false;
+}
+
+std::unique_ptr<juce::XmlElement> DreamProcessor::createStateXml()
+{
+    auto tree = state.copyState();
+    tree.setProperty ("program", program.load(), nullptr);
+    tree.setProperty ("stateVersion", 1, nullptr);
+    return tree.createXml();
+}
+
+void DreamProcessor::getStateInformation (juce::MemoryBlock& destination)
+{
+    if (auto xml = createStateXml())
+        copyXmlToBinary (*xml, destination);
+}
+
+void DreamProcessor::setStateInformation (const void* data, int size)
+{
+    if (data == nullptr || size <= 0 || size > maxStateBytes)
+        return;
+
+    auto xml = getXmlFromBinary (data, size);
+
+    if (xml == nullptr || ! xml->hasTagName (state.state.getType()))
+        return;
+
+    auto tree = juce::ValueTree::fromXml (*xml);
+
+    if (! tree.isValid())
+        return;
+
+    program.store (juce::jlimit (0, numPrograms - 1, (int) tree.getProperty ("program", 0)));
+    state.replaceState (tree);
+
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        updateHostDisplay();
+}
+
+juce::AudioProcessorEditor* DreamProcessor::createEditor()
+{
+    return new DreamEditor (*this);
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new DreamProcessor();
+}

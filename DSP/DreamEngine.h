@@ -1,45 +1,390 @@
 #pragma once
-#include <array>
-#include <vector>
-#include <cmath>
+
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
-namespace dream {
-constexpr float pi=3.14159265358979323846f;
-enum Param { Dream, Size, Decay, Pre, Damp, Chorus, Drift, Width, Mix, Tone, Low, High, Output, Depth, Bypass, Count };
-struct Spec {const char* id; const char* name; float lo,hi,step,def; const char* unit;};
-inline constexpr std::array<Spec,Count> specs{{
- {"dream","Dream",0,100,.1f,65,"%"},{"size","Room Size",0,100,.1f,72,"%"},{"decay","Decay",.2f,20,.01f,4.2f,"s"},{"pre","Pre-Delay",0,250,.1f,24,"ms"},{"damp","Damp",0,100,.1f,58,"%"},{"chorus","Chorus",0,100,.1f,46,"%"},{"drift","Drift",0,100,.1f,32,"%"},{"width","Width",0,150,.1f,120,"%"},{"mix","Mix",0,100,.1f,70,"%"},{"tone","Tone",-9,9,.1f,0,"dB"},{"low","Low Cut",20,1200,1,120,"Hz"},{"high","High Cut",1500,20000,1,14500,"Hz"},{"output","Output",-24,12,.1f,0,"dB"},{"depth","Depth",0,100,.1f,35,"%"},{"bypass","Bypass",0,1,1,0,""}}};
-using Values=std::array<float,Count>;
-inline Values defaults(){Values v{}; for(size_t i=0;i<v.size();++i)v[i]=specs[i].def;return v;}
-struct Delay { std::vector<float> z; size_t w=0; void prepare(size_t n){z.assign(n,0);w=0;} void clear(){std::fill(z.begin(),z.end(),0);w=0;} float read(float d) const {d=std::clamp(d,1.f,float(z.size()-2));float p=float(w)-d;if(p<0)p+=float(z.size());size_t i=size_t(p);float f=p-float(i);return z[i]+f*(z[(i+1)%z.size()]-z[i]);} void push(float x){z[w]=x;if(++w==z.size())w=0;} };
-struct Filter {float s=0; float lp(float x,float a){s+=(x-s)*a;return s;} };
-class Engine {
- double sr=48000; float smooth=0.001f; Values p=defaults(),target=defaults(); std::array<Delay,8> lines; std::array<Delay,2> pre,mod; std::array<Filter,8> damp; std::array<Filter,2> hp,lp,tilt; std::array<float,8> phase{}; float lfo=0,slow=0; float bypass=0; unsigned tick=0; float lowA=0,highA=0,tiltA=0,dampA=0,toneGain=1,outGain=1; std::array<float,8> fb{};
- static constexpr std::array<float,8> times{{.0297f,.0371f,.0411f,.0437f,.0533f,.0593f,.0677f,.0719f}};
- static float clean(float x){return std::isfinite(x)?std::clamp(x,-32.f,32.f):0.f;}
- float coef(float hz) const {return 1.f-std::exp(-2*pi*std::min(hz,float(sr)*.45f)/float(sr));}
- void coeff(){lowA=coef(p[Low]);highA=coef(p[High]);tiltA=coef(950);dampA=coef(16000.f*std::pow(.075f,p[Damp]*.01f));toneGain=std::pow(10.f,p[Tone]/40.f);outGain=std::pow(10.f,p[Output]/20.f);float scale=.55f+1.65f*p[Size]*.01f;float decay=std::min(25.f,p[Decay]*(.65f+.7f*p[Dream]*.01f));for(size_t i=0;i<8;i++)fb[i]=std::min(.998f,std::pow(10.f,-3.f*times[i]*scale/decay));}
- public:
- void prepare(double rate){sr=std::clamp(rate,8000.,384000.);smooth=1-std::exp(-1.f/(.025f*float(sr)));for(auto& d:lines)d.prepare(size_t(sr*.25)+8);for(auto& d:pre)d.prepare(size_t(sr*.26)+8);for(auto& d:mod)d.prepare(size_t(sr*.08)+8);reset();}
- void reset(){for(auto& d:lines)d.clear();for(auto& d:pre)d.clear();for(auto& d:mod)d.clear();damp={};hp={};lp={};tilt={};for(size_t i=0;i<8;i++)phase[i]=float(i)*.78f;lfo=slow=0;p=target;bypass=p[Bypass];tick=0;coeff();}
- void set(const Values& v){for(size_t i=0;i<v.size();i++)target[i]=std::isfinite(v[i])?std::clamp(v[i],specs[i].lo,specs[i].hi):specs[i].def;}
- void snap(){p=target;bypass=p[Bypass];coeff();}
- float modulation() const{return std::sin(lfo)*p[Depth]*.01f;}
- void process(float& left,float& right){
-  const float inL=clean(left),inR=clean(right);for(size_t i=0;i<p.size();i++)p[i]+=(target[i]-p[i])*smooth;
-  if((tick++&31u)==0)coeff();float dream=p[Dream]*.01f, depth=p[Depth]*.01f, scale=.55f+1.65f*p[Size]*.01f;
-  lfo+=2*pi*(.18f+.13f*dream)/float(sr);if(lfo>2*pi)lfo-=2*pi;slow+=2*pi*.083f/float(sr);if(slow>2*pi)slow-=2*pi;
-  float wetIn[2]{}, dry[2]{inL,inR};
-  for(int c=0;c<2;c++){float x=dry[c];pre[c].push(x);float pd=p[Pre]*.001f*float(sr);float delayed=pre[c].read(std::max(1.f,pd+1.f));x=pd<1?x+(delayed-x)*pd:delayed;mod[c].push(x);float ch=p[Chorus]*.01f*depth*(.35f+.65f*dream);float dr=p[Drift]*.01f*depth*(.5f+.5f*dream);float osc=std::sin(lfo+c*1.57f), drift=std::sin(slow+c*.8f);float a=mod[c].read(float(sr)*(.014f+.005f*ch*osc+.004f*dr*drift));float b=mod[c].read(float(sr)*(.023f+.006f*ch*std::sin(lfo*1.f+c*2.1f+2.f)-.003f*dr*drift));wetIn[c]=x*(1-.5f*ch-.3f*dr)+(a+b)*(.25f*ch+.15f*dr);}
-  std::array<float,8> y{},h{};float sumL=0,sumR=0;
-  for(size_t i=0;i<8;i++){phase[i]+=2*pi*(.11f+.037f*float(i))/float(sr);if(phase[i]>2*pi)phase[i]-=2*pi;float movement=(.00012f+.0013f*p[Drift]*.01f)*depth*dream*std::sin(phase[i]);y[i]=lines[i].read(float(sr)*(times[i]*scale+movement));h[i]=damp[i].lp(y[i],dampA);sumL+=y[i]*((i&1)?-1.f:1.f);sumR+=y[i]*((i&2)?-1.f:1.f);}
-  // Orthogonal normalized Hadamard feedback matrix; bounded loop gains.
-  for(size_t stride=1;stride<8;stride*=2)for(size_t base=0;base<8;base+=stride*2)for(size_t j=0;j<stride;j++){float a=h[base+j],b=h[base+j+stride];h[base+j]=a+b;h[base+j+stride]=a-b;}
-  for(size_t i=0;i<8;i++){float inject=((i&1)?-wetIn[0]:wetIn[0])+((i&2)?-wetIn[1]:wetIn[1]);lines[i].push(clean(inject*.19f+h[i]*.35355339f*fb[i]));}
-  float w[2]{sumL*.25f+wetIn[0]*.15f,sumR*.25f+wetIn[1]*.15f};float mid=(w[0]+w[1])*.5f,side=(w[0]-w[1])*.5f*p[Width]*.01f;w[0]=mid+side;w[1]=mid-side;
-  bypass+=(target[Bypass]-bypass)*smooth;float mix=p[Mix]*.01f;
-  for(int c=0;c<2;c++){float x=w[c];x-=hp[c].lp(x,lowA);x=lp[c].lp(x,highA);float lo=tilt[c].lp(x,tiltA);x=lo/toneGain+(x-lo)*toneGain;float out=(dry[c]*(1-mix)+x*mix)*outGain;out=out+(dry[c]-out)*bypass;if(c==0)left=clean(out);else right=clean(out);}
- }
+#include <vector>
+
+namespace dream
+{
+constexpr float pi = 3.14159265358979323846f;
+
+enum Param
+{
+    Dream,
+    Size,
+    Decay,
+    Pre,
+    Damp,
+    Chorus,
+    Drift,
+    Width,
+    Mix,
+    Tone,
+    Low,
+    High,
+    Output,
+    Depth,
+    Bypass,
+    Count
+};
+
+struct Spec
+{
+    const char* id;
+    const char* name;
+    float lo, hi, step, def;
+    const char* unit;
+};
+
+inline constexpr std::array<Spec, Count> specs {{
+    { "dream",  "Dream",     0.0f,   100.0f, 0.1f, 65.0f,  "%"    },
+    { "size",   "Room Size", 0.0f,   100.0f, 0.1f, 72.0f,  "%"    },
+    { "decay",  "Decay",     0.2f,    20.0f, 0.01f, 4.2f,  "s"    },
+    { "pre",    "Pre-Delay", 0.0f,   250.0f, 0.1f, 24.0f,  "ms"   },
+    { "damp",   "Damp",      0.0f,   100.0f, 0.1f, 58.0f,  "%"    },
+    { "chorus", "Chorus",    0.0f,   100.0f, 0.1f, 46.0f,  "%"    },
+    { "drift",  "Drift",     0.0f,   100.0f, 0.1f, 32.0f,  "%"    },
+    { "width",  "Width",     0.0f,   150.0f, 0.1f, 120.0f, "%"    },
+    { "mix",    "Mix",       0.0f,   100.0f, 0.1f, 70.0f,  "%"    },
+    { "tone",   "Tone",     -9.0f,     9.0f, 0.1f, 0.0f,   "dB"   },
+    { "low",    "Low Cut",  20.0f,  1200.0f, 1.0f, 120.0f, "Hz"   },
+    { "high",   "High Cut", 1500.0f, 20000.0f, 1.0f, 14500.0f, "Hz" },
+    { "output", "Output",  -24.0f,    12.0f, 0.1f, 0.0f,   "dB"   },
+    { "depth",  "Depth",     0.0f,   100.0f, 0.1f, 35.0f,  "%"    },
+    { "bypass", "Bypass",    0.0f,     1.0f, 1.0f, 0.0f,   ""     }
+}};
+
+using Values = std::array<float, Count>;
+
+inline Values defaults()
+{
+    Values values {};
+
+    for (size_t i = 0; i < values.size(); ++i)
+        values[i] = specs[i].def;
+
+    return values;
+}
+
+/** Fractional delay line with linear interpolation. */
+struct Delay
+{
+    std::vector<float> buffer;
+    size_t writePos = 0;
+
+    void prepare (size_t size)
+    {
+        buffer.assign (size, 0.0f);
+        writePos = 0;
+    }
+
+    void clear()
+    {
+        std::fill (buffer.begin(), buffer.end(), 0.0f);
+        writePos = 0;
+    }
+
+    float read (float delaySamples) const
+    {
+        if (buffer.size() < 4)
+            return 0.0f;
+
+        const float size = (float) buffer.size();
+        delaySamples = std::clamp (delaySamples, 1.0f, size - 2.0f);
+
+        float position = (float) writePos - delaySamples;
+
+        if (position < 0.0f)
+            position += size;
+
+        const auto index = (size_t) position;
+        const float fraction = position - (float) index;
+        return buffer[index] + fraction * (buffer[(index + 1) % buffer.size()] - buffer[index]);
+    }
+
+    void push (float value)
+    {
+        if (buffer.empty())
+            return;
+
+        buffer[writePos] = value;
+
+        if (++writePos == buffer.size())
+            writePos = 0;
+    }
+};
+
+struct Filter
+{
+    float state = 0.0f;
+
+    float lowPass (float x, float a)
+    {
+        state += (x - state) * a;
+        return state;
+    }
+};
+
+/** Dual modulated delay + eight line orthogonal feedback delay network. */
+class Engine
+{
+public:
+    void prepare (double rate)
+    {
+        sampleRate = std::clamp (rate, 8000.0, 384000.0);
+        smoothing = 1.0f - std::exp (-1.0f / (0.025f * (float) sampleRate));
+
+        for (auto& line : lines)
+            line.prepare ((size_t) (sampleRate * 0.25) + 8);
+
+        for (auto& line : preDelay)
+            line.prepare ((size_t) (sampleRate * 0.26) + 8);
+
+        for (auto& line : modDelay)
+            line.prepare ((size_t) (sampleRate * 0.08) + 8);
+
+        reset();
+    }
+
+    void reset()
+    {
+        for (auto& line : lines)    line.clear();
+        for (auto& line : preDelay) line.clear();
+        for (auto& line : modDelay) line.clear();
+
+        dampers = {};
+        lowCut = {};
+        highCut = {};
+        tilt = {};
+
+        for (size_t i = 0; i < phases.size(); ++i)
+            phases[i] = (float) i * 0.78f;
+
+        lfo = 0.0f;
+        slowLfo = 0.0f;
+        current = target;
+        bypass = current[Bypass];
+        tick = 0;
+        updateCoefficients();
+    }
+
+    void set (const Values& values)
+    {
+        for (size_t i = 0; i < values.size(); ++i)
+            target[i] = std::isfinite (values[i]) ? std::clamp (values[i], specs[i].lo, specs[i].hi)
+                                                  : specs[i].def;
+    }
+
+    void snap()
+    {
+        current = target;
+        bypass = current[Bypass];
+        updateCoefficients();
+    }
+
+    float modulation() const
+    {
+        return std::sin (lfo) * current[Depth] * 0.01f;
+    }
+
+    void process (float& left, float& right)
+    {
+        const float dryL = sanitise (left);
+        const float dryR = sanitise (right);
+
+        for (size_t i = 0; i < current.size(); ++i)
+            current[i] += (target[i] - current[i]) * smoothing;
+
+        if ((tick++ & 31u) == 0u)
+            updateCoefficients();
+
+        const float dreamAmount = current[Dream] * 0.01f;
+        const float depthAmount = current[Depth] * 0.01f;
+        const float scale = 0.55f + 1.65f * current[Size] * 0.01f;
+
+        lfo += 2.0f * pi * (0.18f + 0.13f * dreamAmount) / (float) sampleRate;
+
+        if (lfo > 2.0f * pi)
+            lfo -= 2.0f * pi;
+
+        slowLfo += 2.0f * pi * 0.083f / (float) sampleRate;
+
+        if (slowLfo > 2.0f * pi)
+            slowLfo -= 2.0f * pi;
+
+        const float dry[2] = { dryL, dryR };
+        float wetInput[2] {};
+
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            float x = dry[channel];
+            preDelay[(size_t) channel].push (x);
+
+            const float preSamples = current[Pre] * 0.001f * (float) sampleRate;
+            const float delayed = preDelay[(size_t) channel].read (std::max (1.0f, preSamples + 1.0f));
+            x = preSamples < 1.0f ? x + (delayed - x) * preSamples : delayed;
+
+            modDelay[(size_t) channel].push (x);
+
+            const float chorusAmount = current[Chorus] * 0.01f * depthAmount * (0.35f + 0.65f * dreamAmount);
+            const float driftAmount = current[Drift] * 0.01f * depthAmount * (0.5f + 0.5f * dreamAmount);
+            const float drift = std::sin (slowLfo + (float) channel * 0.8f);
+
+            const float tapA = modDelay[(size_t) channel].read (
+                (float) sampleRate * (0.014f + 0.005f * chorusAmount * std::sin (lfo + (float) channel * 1.57f)
+                                      + 0.004f * driftAmount * drift));
+
+            const float tapB = modDelay[(size_t) channel].read (
+                (float) sampleRate * (0.023f + 0.006f * chorusAmount * std::sin (lfo + (float) channel * 2.1f + 2.0f)
+                                      - 0.003f * driftAmount * drift));
+
+            wetInput[channel] = x * (1.0f - 0.5f * chorusAmount - 0.3f * driftAmount)
+                                + (tapA + tapB) * (0.25f * chorusAmount + 0.15f * driftAmount);
+        }
+
+        std::array<float, 8> taps {};
+        std::array<float, 8> filtered {};
+        float sumL = 0.0f;
+        float sumR = 0.0f;
+
+        for (size_t i = 0; i < 8; ++i)
+        {
+            phases[i] += 2.0f * pi * (0.11f + 0.037f * (float) i) / (float) sampleRate;
+
+            if (phases[i] > 2.0f * pi)
+                phases[i] -= 2.0f * pi;
+
+            const float movement = (0.00012f + 0.0013f * current[Drift] * 0.01f)
+                                   * depthAmount * dreamAmount * std::sin (phases[i]);
+
+            taps[i] = lines[i].read ((float) sampleRate * (times[i] * scale + movement));
+            filtered[i] = dampers[i].lowPass (taps[i], dampCoefficient);
+
+            sumL += taps[i] * ((i & 1u) != 0u ? -1.0f : 1.0f);
+            sumR += taps[i] * ((i & 2u) != 0u ? -1.0f : 1.0f);
+        }
+
+        // Orthonormal Hadamard feedback matrix (1 / sqrt (8) scaling below).
+        for (size_t stride = 1; stride < 8; stride *= 2)
+        {
+            for (size_t base = 0; base < 8; base += stride * 2)
+            {
+                for (size_t j = 0; j < stride; ++j)
+                {
+                    const float a = filtered[base + j];
+                    const float b = filtered[base + j + stride];
+                    filtered[base + j] = a + b;
+                    filtered[base + j + stride] = a - b;
+                }
+            }
+        }
+
+        for (size_t i = 0; i < 8; ++i)
+        {
+            const float inject = ((i & 1u) != 0u ? -wetInput[0] : wetInput[0])
+                                 + ((i & 2u) != 0u ? -wetInput[1] : wetInput[1]);
+
+            lines[i].push (sanitise (inject * 0.19f + filtered[i] * 0.35355339f * feedback[i]));
+        }
+
+        float wet[2] {
+            sumL * 0.25f + wetInput[0] * 0.15f,
+            sumR * 0.25f + wetInput[1] * 0.15f
+        };
+
+        const float mid = (wet[0] + wet[1]) * 0.5f;
+        const float side = (wet[0] - wet[1]) * 0.5f * current[Width] * 0.01f;
+        wet[0] = mid + side;
+        wet[1] = mid - side;
+
+        bypass += (target[Bypass] - bypass) * smoothing;
+
+        // Equal power crossfade. The wet path is made up so that a 100% wet signal
+        // has roughly the same loudness as the dry input (the raw FDN is very quiet).
+        const float mix = current[Mix] * 0.01f;
+        const float dryGain = std::cos (mix * pi * 0.5f);
+        const float wetGain = std::sin (mix * pi * 0.5f) * wetMakeup;
+
+        float output[2] {};
+
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            float x = wet[channel];
+            x -= lowCut[(size_t) channel].lowPass (x, lowCutCoefficient);
+            x = highCut[(size_t) channel].lowPass (x, highCutCoefficient);
+
+            const float low = tilt[(size_t) channel].lowPass (x, tiltCoefficient);
+            x = low / toneGain + (x - low) * toneGain;
+
+            float out = (dry[channel] * dryGain + x * wetGain) * outputGain;
+            out = out + (dry[channel] - out) * bypass;
+            output[channel] = sanitise (out);
+        }
+
+        left = output[0];
+        right = output[1];
+    }
+
+private:
+    static constexpr std::array<float, 8> times {
+        { 0.0297f, 0.0371f, 0.0411f, 0.0437f, 0.0533f, 0.0593f, 0.0677f, 0.0719f }
+    };
+
+    static constexpr float wetMakeup = 3.5f;
+
+    static float sanitise (float x)
+    {
+        return std::isfinite (x) ? std::clamp (x, -32.0f, 32.0f) : 0.0f;
+    }
+
+    float coefficient (float hertz) const
+    {
+        const float limited = std::min (hertz, (float) sampleRate * 0.45f);
+        return 1.0f - std::exp (-2.0f * pi * limited / (float) sampleRate);
+    }
+
+    void updateCoefficients()
+    {
+        lowCutCoefficient  = coefficient (current[Low]);
+        highCutCoefficient = coefficient (current[High]);
+        tiltCoefficient    = coefficient (950.0f);
+        dampCoefficient    = coefficient (16000.0f * std::pow (0.075f, current[Damp] * 0.01f));
+        toneGain           = std::pow (10.0f, current[Tone] / 40.0f);
+        outputGain         = std::pow (10.0f, current[Output] / 20.0f);
+
+        const float scale = 0.55f + 1.65f * current[Size] * 0.01f;
+        const float decay = std::min (25.0f, current[Decay] * (0.65f + 0.7f * current[Dream] * 0.01f));
+
+        for (size_t i = 0; i < 8; ++i)
+            feedback[i] = std::min (0.998f, std::pow (10.0f, -3.0f * times[i] * scale / decay));
+    }
+
+    double sampleRate = 48000.0;
+    float smoothing = 0.001f;
+    Values current = defaults();
+    Values target = defaults();
+
+    std::array<Delay, 8> lines;
+    std::array<Delay, 2> preDelay;
+    std::array<Delay, 2> modDelay;
+
+    std::array<Filter, 8> dampers;
+    std::array<Filter, 2> lowCut, highCut, tilt;
+    std::array<float, 8> phases {};
+    std::array<float, 8> feedback {};
+
+    float lfo = 0.0f;
+    float slowLfo = 0.0f;
+    float bypass = 0.0f;
+    unsigned tick = 0;
+
+    float lowCutCoefficient = 0.0f;
+    float highCutCoefficient = 0.0f;
+    float tiltCoefficient = 0.0f;
+    float dampCoefficient = 0.0f;
+    float toneGain = 1.0f;
+    float outputGain = 1.0f;
 };
 }

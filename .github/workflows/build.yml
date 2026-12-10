@@ -1,58 +1,241 @@
 name: DREAM ROOM native builds
+
 on:
   workflow_dispatch:
   push:
   pull_request:
+
 permissions:
   contents: read
+
+concurrency:
+  group: dreamroom-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JUCE_VERSION: 8.0.8
+  PLUGIN_VERSION: 1.0.0
+
 jobs:
+  dsp-tests:
+    name: DSP tests (no JUCE)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-dsp -DDREAMROOM_DSP_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-dsp --parallel 2
+      - name: Run tests
+        run: ctest --test-dir build-dsp --output-on-failure
+
   windows-vst3:
+    name: Windows x64 VST3
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache JUCE
+        id: juce-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/JUCE
+          key: juce-${{ env.JUCE_VERSION }}
+
+      - name: Fetch JUCE ${{ env.JUCE_VERSION }}
+        if: steps.juce-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch $env:JUCE_VERSION https://github.com/juce-framework/JUCE.git "$env:GITHUB_WORKSPACE/JUCE"
+
       - name: Configure x64
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -A x64 -DDREAMROOM_JUCE_DIR="${{ github.workspace }}/JUCE"
+
       - name: Build release
         run: cmake --build build --config Release --parallel 2
+
       - name: Run DSP tests
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Check VST3 bundle
+
+      - name: Inspect VST3 bundle
         shell: pwsh
         run: |
           $bundle = Get-ChildItem build/DreamRoom_artefacts/Release/VST3 -Filter '*.vst3' | Select-Object -First 1
           if (!$bundle) { throw 'VST3 bundle missing' }
-          $binary = Get-ChildItem $bundle.FullName -Recurse -Filter '*.vst3' | Where-Object { !$_.PSIsContainer } | Select-Object -First 1
+          $binary = Get-ChildItem $bundle.FullName -Recurse -File -Filter '*.vst3' | Select-Object -First 1
           if (!$binary) { throw 'VST3 module missing' }
-      - uses: actions/upload-artifact@v4
+          $bytes = [IO.File]::ReadAllBytes($binary.FullName)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0x8664) { throw ('VST3 is not x86_64 (machine 0x{0:X4})' -f $machine) }
+          Write-Host ("VST3 OK: {0} ({1:N0} bytes, x86_64)" -f $binary.FullName, $bytes.Length)
+          "VST3_BINARY=$($binary.FullName)" >> $env:GITHUB_ENV
+
+      - name: Validate VST3 with pluginval
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'pluginval.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'pluginval'
+          Invoke-WebRequest -Uri 'https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip' -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Get-ChildItem $dir -Recurse -Filter 'pluginval.exe' | Select-Object -First 1
+          if (!$exe) { throw 'pluginval.exe not found' }
+          $output = & $exe.FullName --strictness-level 10 --skip-gui-tests --validate "$env:VST3_BINARY" 2>&1 | Out-String
+          $status = $LASTEXITCODE
+          Write-Host $output
+          if ($status -ne 0) {
+            $tail = $output
+            if ($tail.Length -gt 3500) { $tail = $tail.Substring($tail.Length - 3500) }
+            $escaped = $tail -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+            Write-Host "::error title=pluginval failed (exit $status)::$escaped"
+            throw "pluginval failed with exit code $status"
+          }
+
+      - name: Upload VST3
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: DREAM-ROOM-Windows-x64-VST3
+          name: DREAM-ROOM-${{ env.PLUGIN_VERSION }}-Windows-x64-VST3
           path: build/DreamRoom_artefacts/Release/VST3/
-          if-no-files-found: error
+          if-no-files-found: warn
+          retention-days: 30
+
   macos-au:
+    name: macOS Universal AU
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache JUCE
+        id: juce-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/JUCE
+          key: juce-${{ env.JUCE_VERSION }}
+
+      - name: Fetch JUCE ${{ env.JUCE_VERSION }}
+        if: steps.juce-cache.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git "$GITHUB_WORKSPACE/JUCE"
+
       - name: Configure Universal AU
-        run: cmake -S . -B build -G Xcode '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+        run: |
+          cmake -S . -B build -G Xcode \
+            -DDREAMROOM_JUCE_DIR="$GITHUB_WORKSPACE/JUCE" \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
       - name: Build release
         run: cmake --build build --config Release --parallel 2
+
       - name: Run DSP tests
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Inspect and validate AU
+
+      - name: Inspect, sign and validate AU
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          log="$RUNNER_TEMP/auval.log"
+          : > "$log"
+          exec > >(tee -a "$log") 2>&1
+
+          on_exit() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              escaped=$(tail -c 3500 "$log" | perl -pe 's/%/%25/g; s/\r//g' | perl -0777 -pe 's/\n/%0A/g')
+              echo "::error title=AU validation failed (exit $status)::$escaped"
+            fi
+          }
+          trap on_exit EXIT
+
           component=$(find build/DreamRoom_artefacts/Release/AU -maxdepth 1 -name '*.component' -print -quit)
-          test -n "$component"
+          if [ -z "$component" ]; then
+            echo "AU component not found"
+            find build/DreamRoom_artefacts -maxdepth 4 -print
+            exit 1
+          fi
+
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$component/Contents/Info.plist")
+          echo "Component: $component"
+          echo "Executable: $executable"
           lipo -verify_arch arm64 x86_64 "$component/Contents/MacOS/$executable"
+          lipo -info "$component/Contents/MacOS/$executable"
+          /usr/libexec/PlistBuddy -c 'Print :AudioComponents' "$component/Contents/Info.plist"
+
           codesign --force --deep --sign - "$component"
-          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-          cp -R "$component" "$HOME/Library/Audio/Plug-Ins/Components/"
-          killall -9 AudioComponentRegistrar || true
-          auval -v aufx DrRm DaPr
-      - uses: actions/upload-artifact@v4
+          codesign --verify --deep --strict --verbose=2 "$component"
+
+          installed="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$installed"
+          rm -rf "$installed/$(basename "$component")" 2>/dev/null || true
+          cp -R "$component" "$installed/"
+          xattr -dr com.apple.quarantine "$installed/$(basename "$component")" 2>/dev/null || true
+
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -a || true
+
+          for attempt in 1 2 3 4 5; do
+            if auval -v aufx DrRm DaPr; then
+              echo "AU validation passed on attempt $attempt"
+              exit 0
+            fi
+            echo "auval attempt $attempt failed, restarting AudioComponentRegistrar"
+            killall -9 AudioComponentRegistrar 2>/dev/null || true
+            sleep $((attempt * 2))
+          done
+
+          exit 1
+
+      - name: Upload AU
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: DREAM-ROOM-macOS-Universal-AU
+          name: DREAM-ROOM-${{ env.PLUGIN_VERSION }}-macOS-Universal-AU
           path: build/DreamRoom_artefacts/Release/AU/
-          if-no-files-found: error
+          if-no-files-found: warn
+          retention-days: 30
+
+  release:
+    name: Publish release
+    if: github.event_name == 'workflow_dispatch'
+    needs: [windows-vst3, macos-au]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows VST3
+        uses: actions/download-artifact@v4
+        with:
+          name: DREAM-ROOM-${{ env.PLUGIN_VERSION }}-Windows-x64-VST3
+          path: dist/windows
+
+      - name: Download macOS AU
+        uses: actions/download-artifact@v4
+        with:
+          name: DREAM-ROOM-${{ env.PLUGIN_VERSION }}-macOS-Universal-AU
+          path: dist/macos
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          (cd dist/windows && zip -qry "../DREAM-ROOM-${PLUGIN_VERSION}-Windows-x64-VST3.zip" .)
+          (cd dist/macos && zip -qry "../DREAM-ROOM-${PLUGIN_VERSION}-macOS-Universal-AU.zip" .)
+          ls -lh dist/*.zip
+          (cd dist/windows && find . -maxdepth 3 -print)
+          (cd dist/macos && find . -maxdepth 3 -print)
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v${PLUGIN_VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.zip --clobber
+          else
+            gh release create "$tag" dist/*.zip \
+              --title "DREAM ROOM ${PLUGIN_VERSION}" \
+              --target "${{ github.sha }}" \
+              --notes-file .github/release-notes.md
+          fi

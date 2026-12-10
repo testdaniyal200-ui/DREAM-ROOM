@@ -1,0 +1,21 @@
+# Build trees
+build/
+build-*/
+cmake-build-*/
+JUCE/
+DreamRoom_artefacts/
+
+# Downloaded/build artifacts (kept out of git)
+dist/
+*.zip
+*.vst3
+*.component
+*.dSYM/
+
+# Tooling
+.DS_Store
+Thumbs.db
+*.user
+.vscode/
+.idea/
+__pycache__/
