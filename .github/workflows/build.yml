@@ -3,6 +3,8 @@ name: DREAM ROOM native builds
 on:
   workflow_dispatch:
   push:
+    branches:
+      - '**'
   pull_request:
 
 permissions:
@@ -206,6 +208,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download Windows VST3
         uses: actions/download-artifact@v4
         with:
@@ -242,7 +246,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -q -m "DREAM ROOM ${PLUGIN_VERSION} binaries"
+          git commit -q -m "DREAM ROOM ${PLUGIN_VERSION} binaries [skip ci]"
           git tag -f "binaries-v${PLUGIN_VERSION}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "refs/tags/binaries-v${PLUGIN_VERSION}"
 
