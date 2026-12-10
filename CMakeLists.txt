@@ -117,7 +117,7 @@ if(WIN32)
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
-  target_include_directories(DreamRoomEditorSmoke PRIVATE DSP GUI Presets)
+  target_include_directories(DreamRoomEditorSmoke PRIVATE Source DSP GUI Presets)
 
   target_compile_definitions(DreamRoomEditorSmoke PUBLIC
     JUCE_WEB_BROWSER=0
