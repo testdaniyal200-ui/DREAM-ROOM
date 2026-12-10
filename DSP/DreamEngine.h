@@ -88,20 +88,40 @@ struct Delay
 
     float read (float delaySamples) const
     {
-        if (buffer.size() < 4)
+        const size_t size = buffer.size();
+
+        if (size < 4)
             return 0.0f;
 
-        const float size = (float) buffer.size();
-        delaySamples = std::clamp (delaySamples, 1.0f, size - 2.0f);
+        if (! std::isfinite (delaySamples))
+            delaySamples = 1.0f;
+
+        const float sizeF = (float) size;
+        delaySamples = std::clamp (delaySamples, 1.0f, std::max (1.0f, sizeF - 2.0f));
 
         float position = (float) writePos - delaySamples;
 
         if (position < 0.0f)
-            position += size;
+            position += sizeF;
 
-        const auto index = (size_t) position;
-        const float fraction = position - (float) index;
-        return buffer[index] + fraction * (buffer[(index + 1) % buffer.size()] - buffer[index]);
+        // Wrapping in float can round a tiny negative position up to exactly
+        // the buffer length; without this guard the read below would index one
+        // past the end (found with ASan).
+        if (position >= sizeF)
+            position -= sizeF;
+
+        if (! (position >= 0.0f))
+            position = 0.0f;
+
+        auto index = (size_t) position;
+
+        if (index >= size)
+            index = size - 1;
+
+        const float fraction = std::max (0.0f, position - (float) index);
+        const size_t next = index + 1 < size ? index + 1 : 0;
+
+        return buffer[index] + fraction * (buffer[next] - buffer[index]);
     }
 
     void push (float value)

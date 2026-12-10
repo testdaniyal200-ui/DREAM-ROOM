@@ -311,6 +311,40 @@ namespace
         check (std::abs (sum / count) < 1.0e-3, "DC is removed from the wet path");
     }
 
+
+    void testDelayInterpolationWrap()
+    {
+        // Regression test for an off-by-one found with AddressSanitizer: a
+        // delay time a hair larger than the write position wraps to (almost)
+        // exactly the buffer length and the float addition used to round the
+        // read position up to exactly buffer.size().
+        dream::Delay delay;
+        delay.prepare (1000);
+
+        for (size_t i = 0; i < delay.buffer.size(); ++i)
+            delay.buffer[i] = (float) i;
+
+        for (size_t position : { 0u, 1u, 314u, 500u, 998u, 999u })
+        {
+            delay.writePos = position;
+
+            for (float offset : { 0.0001f, 0.00049f, 0.01f, 0.5f, 0.9999f })
+            {
+                const float forward = delay.read ((float) position + offset);
+                const float backward = delay.read ((float) position - offset);
+                check (std::isfinite (forward) && forward >= 0.0f && forward <= 1000.0f,
+                       "delay interpolation stays in range (forward)");
+                check (std::isfinite (backward) && backward >= 0.0f && backward <= 1000.0f,
+                       "delay interpolation stays in range (backward)");
+            }
+        }
+
+        check (std::isfinite (delay.read (std::numeric_limits<float>::quiet_NaN())),
+               "delay interpolation ignores NaN delay times");
+        check (std::isfinite (delay.read (std::numeric_limits<float>::infinity())),
+               "delay interpolation handles infinite delay times");
+    }
+
     void testModulation()
     {
         dream::Engine engine;
@@ -344,6 +378,7 @@ int main()
     testInvalidInputAndState();
     testDcBlocking();
     testModulation();
+    testDelayInterpolationWrap();
 
     std::cout << "All DSP tests passed.\n";
     return 0;

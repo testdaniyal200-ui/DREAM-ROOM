@@ -50,4 +50,5 @@ The room image was independently generated without controls. No part of the sele
 - **Copy preset:** the clipboard XML now includes the factory slot and state version, matching saved `.dreamroom` files.
 - **State safety:** loaded state is size-limited and tag-checked, the slot index is clamped, and the host display is refreshed on program/state changes.
 - **Host behaviour:** `processBlock` no longer clears the incoming MIDI buffer; frequency knobs use a logarithmic range; the DSP guards against un-prepared delay lines and still sanitises non-finite values.
+- **Delay read out-of-bounds:** the fractional-delay reader could wrap to exactly the buffer length when a delay time was a hair larger than the write position, reading one float past the end (caught with AddressSanitizer, and a likely cause of intermittent Windows test failures). The wrap is now guarded and a regression test covers the boundary. ASan/UBSan runs in CI.
 - **CI:** adds a fast JUCE-free DSP job, JUCE caching, binary architecture checks, pluginval for VST3, AU validation with registrar retries, and a manual-dispatch release job.
