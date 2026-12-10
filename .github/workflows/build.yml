@@ -157,8 +157,11 @@ jobs:
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$component/Contents/Info.plist")
           echo "Component: $component"
           echo "Executable: $executable"
-          lipo -verify_arch arm64 x86_64 "$component/Contents/MacOS/$executable"
-          lipo -info "$component/Contents/MacOS/$executable"
+          binary="$component/Contents/MacOS/$executable"
+          file "$binary"
+          lipo "$binary" -verify_arch arm64 x86_64
+          lipo "$binary" -archs
+          lipo "$binary" -info
           /usr/libexec/PlistBuddy -c 'Print :AudioComponents' "$component/Contents/Info.plist"
 
           codesign --force --deep --sign - "$component"
@@ -223,6 +226,25 @@ jobs:
           ls -lh dist/*.zip
           (cd dist/windows && find . -maxdepth 3 -print)
           (cd dist/macos && find . -maxdepth 3 -print)
+
+      - name: Tag packaged binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/binaries"
+          rm -rf "$work"
+          mkdir -p "$work"
+          cp dist/*.zip "$work/"
+          cd "$work"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "DREAM ROOM ${PLUGIN_VERSION} binaries"
+          git tag -f "binaries-v${PLUGIN_VERSION}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "refs/tags/binaries-v${PLUGIN_VERSION}"
 
       - name: Publish GitHub release
         env:
